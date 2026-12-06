@@ -1,0 +1,239 @@
+openapi: 3.0.3
+info:
+  title: Account Service API
+  description: Microservice for passive bank products (Savings, Checking, Fixed Term).
+  version: 1.0.0
+servers:
+  - url: http://localhost:8082/api/v1
+    description: Local Development Server
+tags:
+  - name: accounts
+    description: Passive bank accounts management operations (Savings, Checking, Fixed Term)
+paths:
+  /accounts:
+    post:
+      tags:
+        - accounts
+      summary: Open a new bank account
+      operationId: createAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountRequest'
+      responses:
+        '201':
+          description: Account created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '404':
+          description: Customer not found
+        '422':
+          description: Business rule violation (e.g. duplicate savings account for personal customer or missing holders for business account)
+        '503':
+          description: Customer service unavailable
+    get:
+      tags:
+        - accounts
+      summary: List all accounts
+      operationId: getAllAccounts
+      responses:
+        '200':
+          description: List of bank accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountResponse'
+  /accounts/{id}:
+    get:
+      tags:
+        - accounts
+      summary: Get account by ID (includes available balance)
+      operationId: getAccountById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Account details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '404':
+          description: Account not found
+    patch:
+      tags:
+        - accounts
+      summary: Partially update account details or balance
+      operationId: patchAccount
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdateRequest'
+      responses:
+        '200':
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '404':
+          description: Account not found
+        '422':
+          description: Account update violates a product rule
+    delete:
+      tags:
+        - accounts
+      summary: Close or delete an account
+      operationId: deleteAccount
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Account deleted
+        '404':
+          description: Account not found
+  /accounts/customer/{customerId}:
+    get:
+      tags:
+        - accounts
+      summary: Get all accounts belonging to a customer
+      operationId: getAccountsByCustomerId
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Customer accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountResponse'
+
+components:
+  schemas:
+    PersonInfo:
+      type: object
+      required:
+        - fullName
+        - documentNumber
+      properties:
+        fullName:
+          type: string
+          example: "Juan Perez"
+        documentNumber:
+          type: string
+          example: "45678912"
+    AccountRequest:
+      type: object
+      required:
+        - customerId
+        - accountType
+        - balance
+      properties:
+        customerId:
+          type: string
+          example: "65f1a2b3c4d5e6f7a8b9c0d1"
+        accountType:
+          type: string
+          enum: [SAVINGS, CHECKING, FIXED_TERM]
+        balance:
+          type: number
+          format: decimal
+          minimum: 0
+          example: 500.00
+        maintenanceFee:
+          type: number
+          format: decimal
+          description: Required and positive for CHECKING; omitted or zero for SAVINGS and FIXED_TERM.
+          example: 10.00
+        monthlyMovementLimit:
+          type: integer
+          minimum: 1
+          description: Required for SAVINGS; omitted for CHECKING and FIXED_TERM.
+          example: 5
+        allowedDayOfMonth:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: Required for FIXED_TERM; omitted for SAVINGS and CHECKING.
+          example: 15
+        holders:
+          type: array
+          description: Business accounts require at least one holder; personal account holders are optional.
+          items:
+            $ref: '#/components/schemas/PersonInfo'
+        authorizedSigners:
+          type: array
+          description: Optional authorized signers for a business account.
+          items:
+            $ref: '#/components/schemas/PersonInfo'
+    AccountUpdateRequest:
+      type: object
+      properties:
+        balance:
+          type: number
+          format: decimal
+          minimum: 0
+          example: 750.00
+        maintenanceFee:
+          type: number
+          format: decimal
+          description: Must comply with the selected account type's fee rules.
+          example: 10.00
+        monthlyMovementLimit:
+          type: integer
+          minimum: 1
+          description: Applies only to SAVINGS accounts.
+          example: 10
+        allowedDayOfMonth:
+          type: integer
+          minimum: 1
+          maximum: 31
+          description: Applies only to FIXED_TERM accounts.
+          example: 20
+        holders:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonInfo'
+        authorizedSigners:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonInfo'
+    AccountResponse:
+      allOf:
+        - type: object
+          properties:
+            id:
+              type: string
+              example: "65f1a2b3c4d5e6f7a8b9c0d1"
+            accountNumber:
+              type: string
+              example: "191-98765432-0-11"
+        - $ref: '#/components/schemas/AccountRequest'
