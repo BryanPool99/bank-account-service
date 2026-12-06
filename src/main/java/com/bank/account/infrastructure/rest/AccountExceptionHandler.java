@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.reactive.resource.NoResourceFoundException;
 
 /**
  * Converts account application errors into stable HTTP responses.
@@ -65,6 +66,18 @@ public class AccountExceptionHandler {
 	public ResponseEntity<Void> handleCustomerServiceUnavailable(CustomerServiceUnavailableException exception) {
 		log.error("Unable to validate customer with customer-service", exception);
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+	}
+
+	/**
+	 * Returns HTTP 404 when no controller or static resource matches the request.
+	 *
+	 * @param exception missing resource exception
+	 * @return empty HTTP 404 response
+	 */
+	@ExceptionHandler(NoResourceFoundException.class)
+	public ResponseEntity<Void> handleNoResourceFound(NoResourceFoundException exception) {
+		log.warn("Account request rejected: endpoint not found");
+		return ResponseEntity.notFound().build();
 	}
 
 	/**
