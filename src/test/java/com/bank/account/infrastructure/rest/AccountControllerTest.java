@@ -79,6 +79,17 @@ class AccountControllerTest {
 	}
 
 	/**
+	 * Verifies unmapped routes remain HTTP 404 responses.
+	 */
+	@Test
+	void unknownRouteReturnsNotFound() {
+		webTestClient.get()
+				.uri("/api/v1/nonexistent")
+				.exchange()
+				.expectStatus().isNotFound();
+	}
+
+	/**
 	 * Verifies business rule violations return HTTP 422.
 	 */
 	@Test
