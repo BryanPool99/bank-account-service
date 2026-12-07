@@ -26,7 +26,10 @@ public class AccountDocumentMapper {
 				account.monthlyMovementLimit(),
 				account.allowedDayOfMonth(),
 				account.holders(),
-				account.authorizedSigners());
+				account.authorizedSigners(),
+				account.customerSegment(),
+				account.openingBalance(),
+				account.openedAt());
 	}
 
 	/**
@@ -46,6 +49,9 @@ public class AccountDocumentMapper {
 				document.getMonthlyMovementLimit(),
 				document.getAllowedDayOfMonth(),
 				document.getHolders(),
-				document.getAuthorizedSigners());
+				document.getAuthorizedSigners(),
+				document.getCustomerSegment(),
+				document.getOpeningBalance(),
+				document.getOpenedAt());
 	}
 }

@@ -1,8 +1,10 @@
 package com.bank.account.infrastructure.persistence.mongo;
 
 import com.bank.account.domain.AccountType;
+import com.bank.account.domain.CustomerSegment;
 import com.bank.account.domain.PersonInfo;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -42,4 +44,26 @@ public class AccountDocument {
 	private List<PersonInfo> holders;
 
 	private List<PersonInfo> authorizedSigners;
+
+	private CustomerSegment customerSegment;
+
+	private BigDecimal openingBalance;
+
+	private Instant openedAt;
+
+	public AccountDocument(
+			String id,
+			String customerId,
+			String accountNumber,
+			AccountType accountType,
+			BigDecimal balance,
+			BigDecimal maintenanceFee,
+			Integer monthlyMovementLimit,
+			Integer allowedDayOfMonth,
+			List<PersonInfo> holders,
+			List<PersonInfo> authorizedSigners) {
+		this(id, customerId, accountNumber, accountType, balance, maintenanceFee,
+				monthlyMovementLimit, allowedDayOfMonth, holders, authorizedSigners,
+				CustomerSegment.STANDARD, balance, Instant.EPOCH);
+	}
 }

@@ -1,6 +1,7 @@
 package com.bank.account.domain;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
@@ -28,7 +29,10 @@ public record Account(
 		Integer monthlyMovementLimit,
 		Integer allowedDayOfMonth,
 		List<PersonInfo> holders,
-		List<PersonInfo> authorizedSigners) {
+		List<PersonInfo> authorizedSigners,
+		CustomerSegment customerSegment,
+		BigDecimal openingBalance,
+		Instant openedAt) {
 
 	/**
 	 * Validates account invariants and defensively copies associated people.
@@ -39,6 +43,9 @@ public record Account(
 		Objects.requireNonNull(accountType, "Account type is required");
 		Objects.requireNonNull(balance, "Account balance is required");
 		Objects.requireNonNull(maintenanceFee, "Maintenance fee is required");
+		customerSegment = customerSegment == null ? CustomerSegment.STANDARD : customerSegment;
+		openingBalance = openingBalance == null ? balance : openingBalance;
+		openedAt = openedAt == null ? Instant.EPOCH : openedAt;
 		holders = holders == null ? List.of() : List.copyOf(holders);
 		authorizedSigners = authorizedSigners == null ? List.of() : List.copyOf(authorizedSigners);
 		if (balance.signum() < 0) {
@@ -50,6 +57,22 @@ public record Account(
 		validateProductSettings(accountType, maintenanceFee, monthlyMovementLimit, allowedDayOfMonth);
 	}
 
+	public Account(
+			String id,
+			String customerId,
+			String accountNumber,
+			AccountType accountType,
+			BigDecimal balance,
+			BigDecimal maintenanceFee,
+			Integer monthlyMovementLimit,
+			Integer allowedDayOfMonth,
+			List<PersonInfo> holders,
+			List<PersonInfo> authorizedSigners) {
+		this(id, customerId, accountNumber, accountType, balance, maintenanceFee,
+				monthlyMovementLimit, allowedDayOfMonth, holders, authorizedSigners,
+				CustomerSegment.STANDARD, balance, Instant.EPOCH);
+	}
+
 	/**
 	 * Creates a new account using its generated account number.
 	 *
@@ -58,6 +81,13 @@ public record Account(
 	 * @return validated account without a persistence identifier
 	 */
 	public static Account open(AccountOpening opening, String accountNumber) {
+		return open(opening, accountNumber, CustomerSegment.STANDARD);
+	}
+
+	public static Account open(
+			AccountOpening opening,
+			String accountNumber,
+			CustomerSegment customerSegment) {
 		Objects.requireNonNull(opening, "Account opening data is required");
 		BigDecimal fee = opening.maintenanceFee();
 		if (opening.accountType() != AccountType.CHECKING) {
@@ -76,7 +106,10 @@ public record Account(
 				opening.monthlyMovementLimit(),
 				opening.allowedDayOfMonth(),
 				opening.holders(),
-				opening.authorizedSigners());
+				opening.authorizedSigners(),
+				customerSegment,
+				opening.balance(),
+				Instant.now());
 	}
 
 	/**
@@ -97,7 +130,10 @@ public record Account(
 				update.monthlyMovementLimit() == null ? monthlyMovementLimit : update.monthlyMovementLimit(),
 				update.allowedDayOfMonth() == null ? allowedDayOfMonth : update.allowedDayOfMonth(),
 				update.holders() == null ? holders : update.holders(),
-				update.authorizedSigners() == null ? authorizedSigners : update.authorizedSigners());
+				update.authorizedSigners() == null ? authorizedSigners : update.authorizedSigners(),
+				customerSegment,
+				openingBalance,
+				openedAt);
 	}
 
 	/**
@@ -126,8 +162,8 @@ public record Account(
 				}
 			}
 			case CHECKING -> {
-				if (maintenanceFee.signum() <= 0) {
-					throw new IllegalArgumentException("Checking accounts require a positive maintenance fee");
+				if (maintenanceFee.signum() < 0) {
+					throw new IllegalArgumentException("Checking account maintenance fee must not be negative");
 				}
 				if (monthlyMovementLimit != null || allowedDayOfMonth != null) {
 					throw new IllegalArgumentException("Checking accounts do not have movement or day limits");
