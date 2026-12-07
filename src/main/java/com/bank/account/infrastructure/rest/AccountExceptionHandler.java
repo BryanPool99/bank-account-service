@@ -4,6 +4,7 @@ import com.bank.account.application.exception.AccountNotFoundException;
 import com.bank.account.application.exception.AccountRuleViolationException;
 import com.bank.account.application.exception.CustomerNotFoundException;
 import com.bank.account.application.exception.CustomerServiceUnavailableException;
+import com.bank.account.application.exception.CreditServiceUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -65,6 +66,12 @@ public class AccountExceptionHandler {
 	@ExceptionHandler(CustomerServiceUnavailableException.class)
 	public ResponseEntity<Void> handleCustomerServiceUnavailable(CustomerServiceUnavailableException exception) {
 		log.error("Unable to validate customer with customer-service", exception);
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+	}
+
+	@ExceptionHandler(CreditServiceUnavailableException.class)
+	public ResponseEntity<Void> handleCreditServiceUnavailable(CreditServiceUnavailableException exception) {
+		log.error("Unable to validate credit card with credit-service", exception);
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
 	}
 
