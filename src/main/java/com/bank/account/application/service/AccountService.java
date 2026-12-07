@@ -2,19 +2,23 @@ package com.bank.account.application.service;
 
 import com.bank.account.application.exception.AccountNotFoundException;
 import com.bank.account.application.exception.AccountRuleViolationException;
+import com.bank.account.application.exception.CreditServiceUnavailableException;
 import com.bank.account.application.port.in.AccountUseCase;
 import com.bank.account.application.port.out.AccountPersistencePort;
+import com.bank.account.application.port.out.CreditLookupPort;
 import com.bank.account.application.port.out.CustomerLookupPort;
 import com.bank.account.domain.Account;
 import com.bank.account.domain.AccountOpening;
 import com.bank.account.domain.AccountType;
 import com.bank.account.domain.AccountUpdate;
 import com.bank.account.domain.CustomerProfile;
+import com.bank.account.domain.CustomerSegment;
 import com.bank.account.domain.CustomerType;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.core.Single;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,15 +36,21 @@ public class AccountService implements AccountUseCase {
 
 	private final CustomerLookupPort customerLookupPort;
 
+	private final CreditLookupPort creditLookupPort;
 	/**
 	 * Creates the use case service with its required output ports.
 	 *
 	 * @param persistencePort account storage port
 	 * @param customerLookupPort customer lookup port
+	 * @param creditLookupPort credit card lookup port
 	 */
-	public AccountService(AccountPersistencePort persistencePort, CustomerLookupPort customerLookupPort) {
+	public AccountService(
+			AccountPersistencePort persistencePort,
+			CustomerLookupPort customerLookupPort,
+			CreditLookupPort creditLookupPort) {
 		this.persistencePort = persistencePort;
 		this.customerLookupPort = customerLookupPort;
+		this.creditLookupPort = creditLookupPort;
 	}
 
 	/**
@@ -138,13 +148,52 @@ public class AccountService implements AccountUseCase {
 			}
 		}
 
+		if (customer.segment() == CustomerSegment.VIP && opening.accountType() != AccountType.SAVINGS) {
+			return Single.error(new AccountRuleViolationException(
+					"VIP customers may only open savings accounts"));
+		}
+		if (customer.segment() == CustomerSegment.PYME && opening.accountType() != AccountType.CHECKING) {
+			return Single.error(new AccountRuleViolationException(
+					"PYME customers may only open checking accounts"));
+		}
+
+		AccountOpening effectiveOpening = customer.segment() == CustomerSegment.PYME
+				? new AccountOpening(
+						opening.customerId(),
+						opening.accountType(),
+						opening.balance(),
+						BigDecimal.ZERO,
+						opening.monthlyMovementLimit(),
+						opening.allowedDayOfMonth(),
+						opening.holders(),
+						opening.authorizedSigners())
+				: opening;
+
 		Account account;
 		try {
-			account = Account.open(opening, UUID.randomUUID().toString().replace("-", ""));
+			account = Account.open(
+					effectiveOpening,
+					UUID.randomUUID().toString().replace("-", ""),
+					customer.segment());
 		} catch (IllegalArgumentException exception) {
 			return Single.error(new AccountRuleViolationException(exception.getMessage()));
 		}
 
+		if (customer.segment() == CustomerSegment.VIP || customer.segment() == CustomerSegment.PYME) {
+			return creditLookupPort.hasCreditCard(customer.id())
+					.onErrorResumeNext(failure -> failure instanceof CreditServiceUnavailableException
+							? Single.error(failure)
+							: Single.error(new CreditServiceUnavailableException(failure)))
+					.flatMap(hasCreditCard -> hasCreditCard
+							? saveAccountForCustomer(account, customer)
+							: Single.error(new AccountRuleViolationException(
+									"VIP and PYME accounts require an existing credit card")));
+		}
+
+		return saveAccountForCustomer(account, customer);
+	}
+
+	private Single<Account> saveAccountForCustomer(Account account, CustomerProfile customer) {
 		if (customer.customerType() == CustomerType.PERSONAL && account.accountType() != AccountType.FIXED_TERM) {
 			return persistencePort.existsByCustomerIdAndAccountType(customer.id(), account.accountType())
 					.flatMap(exists -> exists

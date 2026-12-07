@@ -9,7 +9,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(properties = {
 		"spring.cloud.config.enabled=false",
 		"spring.data.mongodb.auto-index-creation=false",
-		"services.customer.url=http://localhost:8081/api/v1/customers"
+		"services.customer.url=http://localhost:8081/api/v1/customers",
+		"services.credit.url=http://localhost:8083/api/v1/credits"
 })
 class AccountServiceApplicationTests {
 

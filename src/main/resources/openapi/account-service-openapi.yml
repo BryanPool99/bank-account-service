@@ -34,7 +34,7 @@ paths:
         '422':
           description: Business rule violation (e.g. duplicate savings account for personal customer or missing holders for business account)
         '503':
-          description: Customer service unavailable
+          description: Customer or credit service unavailable
     get:
       tags:
         - accounts
@@ -171,7 +171,7 @@ components:
         maintenanceFee:
           type: number
           format: decimal
-          description: Required and positive for CHECKING; omitted or zero for SAVINGS and FIXED_TERM.
+          description: Required for CHECKING and may be zero for PYME; omitted or zero for SAVINGS and FIXED_TERM.
           example: 10.00
         monthlyMovementLimit:
           type: integer
@@ -236,4 +236,13 @@ components:
             accountNumber:
               type: string
               example: "191-98765432-0-11"
+            customerSegment:
+              type: string
+              enum: [STANDARD, VIP, PYME]
+            openingBalance:
+              type: number
+              format: decimal
+            openedAt:
+              type: string
+              format: date-time
         - $ref: '#/components/schemas/AccountRequest'

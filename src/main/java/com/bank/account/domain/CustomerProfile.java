@@ -7,8 +7,9 @@ import java.util.Objects;
  *
  * @param id customer identifier
  * @param customerType personal or business classification
+ * @param segment banking profile
  */
-public record CustomerProfile(String id, CustomerType customerType) {
+public record CustomerProfile(String id, CustomerType customerType, CustomerSegment segment) {
 
 	/**
 	 * Ensures the account service received the required customer data.
@@ -16,5 +17,10 @@ public record CustomerProfile(String id, CustomerType customerType) {
 	public CustomerProfile {
 		Objects.requireNonNull(id, "Customer identifier is required");
 		Objects.requireNonNull(customerType, "Customer type is required");
+		segment = segment == null ? CustomerSegment.STANDARD : segment;
+	}
+
+	public CustomerProfile(String id, CustomerType customerType) {
+		this(id, customerType, CustomerSegment.STANDARD);
 	}
 }

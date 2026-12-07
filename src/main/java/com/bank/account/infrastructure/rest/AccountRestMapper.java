@@ -65,6 +65,9 @@ public class AccountRestMapper {
 		response.setId(account.id());
 		response.setAccountNumber(account.accountNumber());
 		response.setMaintenanceFee(account.maintenanceFee());
+		response.setCustomerSegment(AccountResponse.CustomerSegmentEnum.valueOf(account.customerSegment().name()));
+		response.setOpeningBalance(account.openingBalance());
+		response.setOpenedAt(account.openedAt().atOffset(java.time.ZoneOffset.UTC));
 		response.setMonthlyMovementLimit(account.monthlyMovementLimit());
 		response.setAllowedDayOfMonth(account.allowedDayOfMonth());
 		response.setHolders(toRestPeople(account.holders()));

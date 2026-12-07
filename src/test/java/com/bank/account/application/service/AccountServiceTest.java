@@ -7,12 +7,14 @@ import static org.mockito.Mockito.when;
 
 import com.bank.account.application.exception.AccountRuleViolationException;
 import com.bank.account.application.port.out.AccountPersistencePort;
+import com.bank.account.application.port.out.CreditLookupPort;
 import com.bank.account.application.port.out.CustomerLookupPort;
 import com.bank.account.domain.Account;
 import com.bank.account.domain.AccountOpening;
 import com.bank.account.domain.AccountType;
 import com.bank.account.domain.AccountUpdate;
 import com.bank.account.domain.CustomerProfile;
+import com.bank.account.domain.CustomerSegment;
 import com.bank.account.domain.CustomerType;
 import com.bank.account.domain.PersonInfo;
 import io.reactivex.rxjava3.core.Maybe;
@@ -31,6 +33,8 @@ class AccountServiceTest {
 
 	private CustomerLookupPort customerLookupPort;
 
+	private CreditLookupPort creditLookupPort;
+
 	private AccountService service;
 
 	/**
@@ -40,7 +44,8 @@ class AccountServiceTest {
 	void setUp() {
 		persistencePort = org.mockito.Mockito.mock(AccountPersistencePort.class);
 		customerLookupPort = org.mockito.Mockito.mock(CustomerLookupPort.class);
-		service = new AccountService(persistencePort, customerLookupPort);
+		creditLookupPort = org.mockito.Mockito.mock(CreditLookupPort.class);
+		service = new AccountService(persistencePort, customerLookupPort, creditLookupPort);
 	}
 
 	/**
@@ -101,6 +106,56 @@ class AccountServiceTest {
 
 		verify(persistencePort, never())
 				.existsByCustomerIdAndAccountType(any(), any());
+	}
+
+	@Test
+	void createAllowsVipSavingsWithExistingCreditCard() {
+		when(customerLookupPort.findById("customer-1"))
+				.thenReturn(Single.just(new CustomerProfile(
+						"customer-1", CustomerType.PERSONAL, CustomerSegment.VIP)));
+		when(creditLookupPort.hasCreditCard("customer-1")).thenReturn(Single.just(true));
+		when(persistencePort.existsByCustomerIdAndAccountType("customer-1", AccountType.SAVINGS))
+				.thenReturn(Single.just(false));
+		when(persistencePort.save(any(Account.class)))
+				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
+
+		service.create(opening(AccountType.SAVINGS, List.of()))
+				.test()
+				.assertValue(account -> account.accountType() == AccountType.SAVINGS)
+				.assertComplete()
+				.assertNoErrors();
+	}
+
+	@Test
+	void createRejectsVipSavingsWithoutExistingCreditCard() {
+		when(customerLookupPort.findById("customer-1"))
+				.thenReturn(Single.just(new CustomerProfile(
+						"customer-1", CustomerType.PERSONAL, CustomerSegment.VIP)));
+		when(creditLookupPort.hasCreditCard("customer-1")).thenReturn(Single.just(false));
+
+		service.create(opening(AccountType.SAVINGS, List.of()))
+				.test()
+				.assertError(AccountRuleViolationException.class);
+
+		verify(persistencePort, never()).save(any(Account.class));
+	}
+
+	@Test
+	void createOpensPymeCheckingWithoutMaintenanceFee() {
+		when(customerLookupPort.findById("customer-1"))
+				.thenReturn(Single.just(new CustomerProfile(
+						"customer-1", CustomerType.BUSINESS, CustomerSegment.PYME)));
+		when(creditLookupPort.hasCreditCard("customer-1")).thenReturn(Single.just(true));
+		when(persistencePort.save(any(Account.class)))
+				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
+
+		service.create(opening(AccountType.CHECKING,
+						List.of(new PersonInfo("Jane Doe", "12345678"))))
+				.test()
+				.assertValue(account -> account.accountType() == AccountType.CHECKING
+						&& account.maintenanceFee().signum() == 0)
+				.assertComplete()
+				.assertNoErrors();
 	}
 
 	/**
