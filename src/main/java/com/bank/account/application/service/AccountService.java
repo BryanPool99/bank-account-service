@@ -4,9 +4,11 @@ import com.bank.account.application.exception.AccountNotFoundException;
 import com.bank.account.application.exception.AccountRuleViolationException;
 import com.bank.account.application.exception.CreditServiceUnavailableException;
 import com.bank.account.application.port.in.AccountUseCase;
+import com.bank.account.application.port.out.AccountEventPublisherPort;
 import com.bank.account.application.port.out.AccountPersistencePort;
 import com.bank.account.application.port.out.CreditLookupPort;
 import com.bank.account.application.port.out.CustomerLookupPort;
+import com.bank.account.application.port.out.OverdueDebtProjectionPort;
 import com.bank.account.domain.Account;
 import com.bank.account.domain.AccountOpening;
 import com.bank.account.domain.AccountType;
@@ -37,20 +39,31 @@ public class AccountService implements AccountUseCase {
 	private final CustomerLookupPort customerLookupPort;
 
 	private final CreditLookupPort creditLookupPort;
+
+	private final OverdueDebtProjectionPort overdueDebtProjectionPort;
+
+	private final AccountEventPublisherPort eventPublisherPort;
+
 	/**
 	 * Creates the use case service with its required output ports.
 	 *
 	 * @param persistencePort account storage port
 	 * @param customerLookupPort customer lookup port
 	 * @param creditLookupPort credit card lookup port
+	 * @param overdueDebtProjectionPort local overdue-debt projection port
+	 * @param eventPublisherPort account event publisher port
 	 */
 	public AccountService(
 			AccountPersistencePort persistencePort,
 			CustomerLookupPort customerLookupPort,
-			CreditLookupPort creditLookupPort) {
+			CreditLookupPort creditLookupPort,
+			OverdueDebtProjectionPort overdueDebtProjectionPort,
+			AccountEventPublisherPort eventPublisherPort) {
 		this.persistencePort = persistencePort;
 		this.customerLookupPort = customerLookupPort;
 		this.creditLookupPort = creditLookupPort;
+		this.overdueDebtProjectionPort = overdueDebtProjectionPort;
+		this.eventPublisherPort = eventPublisherPort;
 	}
 
 	/**
@@ -137,6 +150,21 @@ public class AccountService implements AccountUseCase {
 	 * @return persisted account or a business-rule error
 	 */
 	private Single<Account> createForCustomer(AccountOpening opening, CustomerProfile customer) {
+		return overdueDebtProjectionPort.isOverdue(customer.id())
+				.flatMap(overdue -> overdue
+						? Single.error(new AccountRuleViolationException(
+								"Customer has overdue debt and cannot open new accounts"))
+						: validateAndOpen(opening, customer));
+	}
+
+	/**
+	 * Validates product rules and persists the account when they pass.
+	 *
+	 * @param opening account opening data
+	 * @param customer validated customer profile
+	 * @return persisted account or a business-rule error
+	 */
+	private Single<Account> validateAndOpen(AccountOpening opening, CustomerProfile customer) {
 		if (customer.customerType() == CustomerType.BUSINESS) {
 			if (opening.accountType() != AccountType.CHECKING) {
 				return Single.error(new AccountRuleViolationException(
@@ -193,15 +221,34 @@ public class AccountService implements AccountUseCase {
 		return saveAccountForCustomer(account, customer);
 	}
 
+	/**
+	 * Enforces the personal single-account rule and persists the account.
+	 *
+	 * @param account account to persist
+	 * @param customer owning customer
+	 * @return persisted account
+	 */
 	private Single<Account> saveAccountForCustomer(Account account, CustomerProfile customer) {
 		if (customer.customerType() == CustomerType.PERSONAL && account.accountType() != AccountType.FIXED_TERM) {
 			return persistencePort.existsByCustomerIdAndAccountType(customer.id(), account.accountType())
 					.flatMap(exists -> exists
 							? Single.error(new AccountRuleViolationException(
 									"Personal customers may have only one " + account.accountType() + " account"))
-							: persistencePort.save(account));
+							: persistNewAccount(account));
 		}
-		return persistencePort.save(account);
+		return persistNewAccount(account);
+	}
+
+	/**
+	 * Persists a new account and publishes its initial balance.
+	 *
+	 * @param account account to persist
+	 * @return persisted account
+	 */
+	private Single<Account> persistNewAccount(Account account) {
+		return persistencePort.save(account)
+				.doOnSuccess(saved -> eventPublisherPort.publishBalanceUpdated(
+						saved, saved.openingBalance(), "ACCOUNT_OPENED"));
 	}
 
 	/**
@@ -214,12 +261,28 @@ public class AccountService implements AccountUseCase {
 	private Single<Account> saveUpdatedAccount(Account account, AccountUpdate update) {
 		Account updated = account.apply(update);
 		if (update.holders() == null || !update.holders().isEmpty()) {
-			return persistencePort.save(updated);
+			return saveAndPublish(updated, account.balance());
 		}
 		return customerLookupPort.findById(account.customerId())
 				.flatMap(customer -> customer.customerType() == CustomerType.BUSINESS
 						? Single.error(new AccountRuleViolationException(
 								"Business accounts require at least one holder"))
-						: persistencePort.save(updated));
+						: saveAndPublish(updated, account.balance()));
+	}
+
+	/**
+	 * Persists an account and publishes its balance when it changed.
+	 *
+	 * @param updated account to persist
+	 * @param previousBalance balance before the update
+	 * @return persisted account
+	 */
+	private Single<Account> saveAndPublish(Account updated, BigDecimal previousBalance) {
+		return persistencePort.save(updated)
+				.doOnSuccess(saved -> {
+					if (saved.balance().compareTo(previousBalance) != 0) {
+						eventPublisherPort.publishBalanceUpdated(saved, previousBalance, "ACCOUNT_UPDATE");
+					}
+				});
 	}
 }

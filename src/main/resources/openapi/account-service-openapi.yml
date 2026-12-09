@@ -32,7 +32,7 @@ paths:
         '404':
           description: Customer not found
         '422':
-          description: Business rule violation (e.g. duplicate savings account for personal customer or missing holders for business account)
+          description: Business rule violation (duplicate product, missing holders, or customer with overdue debt)
         '503':
           description: Customer or credit service unavailable
     get:

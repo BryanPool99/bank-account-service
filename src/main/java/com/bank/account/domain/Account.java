@@ -137,6 +137,58 @@ public record Account(
 	}
 
 	/**
+	 * Withdraws funds from the account.
+	 *
+	 * @param amount positive amount to withdraw
+	 * @return updated account with the reduced balance
+	 */
+	public Account debit(BigDecimal amount) {
+		if (amount == null || amount.signum() <= 0) {
+			throw new IllegalArgumentException("Debit amount must be positive");
+		}
+		if (balance.compareTo(amount) < 0) {
+			throw new IllegalArgumentException("Insufficient funds");
+		}
+		return withBalance(balance.subtract(amount));
+	}
+
+	/**
+	 * Adds funds to the account.
+	 *
+	 * @param amount positive amount to add
+	 * @return updated account with the increased balance
+	 */
+	public Account credit(BigDecimal amount) {
+		if (amount == null || amount.signum() <= 0) {
+			throw new IllegalArgumentException("Credit amount must be positive");
+		}
+		return withBalance(balance.add(amount));
+	}
+
+	/**
+	 * Returns a copy carrying a new balance.
+	 *
+	 * @param newBalance new balance
+	 * @return updated account
+	 */
+	private Account withBalance(BigDecimal newBalance) {
+		return new Account(
+				id,
+				customerId,
+				accountNumber,
+				accountType,
+				newBalance,
+				maintenanceFee,
+				monthlyMovementLimit,
+				allowedDayOfMonth,
+				holders,
+				authorizedSigners,
+				customerSegment,
+				openingBalance,
+				openedAt);
+	}
+
+	/**
 	 * Enforces fee and operation-limit requirements for each account product.
 	 *
 	 * @param accountType account product type

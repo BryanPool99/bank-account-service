@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(properties = {
 		"spring.cloud.config.enabled=false",
 		"spring.data.mongodb.auto-index-creation=false",
+		"spring.kafka.listener.auto-startup=false",
 		"services.customer.url=http://localhost:8081/api/v1/customers",
 		"services.credit.url=http://localhost:8083/api/v1/credits"
 })
