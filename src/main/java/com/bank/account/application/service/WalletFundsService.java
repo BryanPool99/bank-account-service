@@ -63,29 +63,13 @@ public class WalletFundsService implements WalletFundsUseCase {
 		}
 		return persistencePort.findById(command.accountId())
 				.flatMapSingle(account -> "LOAD".equalsIgnoreCase(command.operation())
-						? applyCredit(command, account)
-						: applyDebit(command, account))
+						? applyDebit(command, account)
+						: applyCredit(command, account))
 				.switchIfEmpty(Single.defer(() -> record(command, false, null, "ACCOUNT_NOT_FOUND")));
 	}
 
 	/**
-	 * Credits the linked account for a wallet load.
-	 *
-	 * @param command wallet funds command
-	 * @param account current account
-	 * @return wallet funds outcome
-	 */
-	private Single<WalletFundsOutcome> applyCredit(WalletFundsCommand command, Account account) {
-		Account credited = account.credit(command.amount());
-		return persistencePort.save(credited)
-				.flatMap(saved -> {
-					eventPublisherPort.publishBalanceUpdated(saved, account.balance(), "YANKI_LOAD");
-					return record(command, true, saved.balance(), "APPROVED");
-				});
-	}
-
-	/**
-	 * Debits the linked account for a wallet withdrawal.
+	 * Debits the linked account when the wallet is loaded from it.
 	 *
 	 * @param command wallet funds command
 	 * @param account current account
@@ -97,6 +81,22 @@ public class WalletFundsService implements WalletFundsUseCase {
 		}
 		Account debited = account.debit(command.amount());
 		return persistencePort.save(debited)
+				.flatMap(saved -> {
+					eventPublisherPort.publishBalanceUpdated(saved, account.balance(), "YANKI_LOAD");
+					return record(command, true, saved.balance(), "APPROVED");
+				});
+	}
+
+	/**
+	 * Credits the linked account when the wallet is withdrawn into it.
+	 *
+	 * @param command wallet funds command
+	 * @param account current account
+	 * @return wallet funds outcome
+	 */
+	private Single<WalletFundsOutcome> applyCredit(WalletFundsCommand command, Account account) {
+		Account credited = account.credit(command.amount());
+		return persistencePort.save(credited)
 				.flatMap(saved -> {
 					eventPublisherPort.publishBalanceUpdated(saved, account.balance(), "YANKI_WITHDRAW");
 					return record(command, true, saved.balance(), "APPROVED");

@@ -46,6 +46,7 @@ public class DebitPurchaseConsumer {
 					.blockingGet();
 		} catch (Exception exception) {
 			log.error("Could not process card purchase event: {}", payload, exception);
+			throw new IllegalStateException("Could not process card purchase event", exception);
 		}
 	}
 }

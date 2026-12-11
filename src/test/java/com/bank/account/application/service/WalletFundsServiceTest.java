@@ -46,10 +46,10 @@ class WalletFundsServiceTest {
 	}
 
 	/**
-	 * Credits the linked account for a wallet load.
+	 * Debits the linked account when the wallet is loaded.
 	 */
 	@Test
-	void processLoadCreditsAccount() {
+	void processLoadDebitsAccount() {
 		when(processedOperationPort.findById("request-1")).thenReturn(Maybe.empty());
 		when(persistencePort.findById("account-1"))
 				.thenReturn(Maybe.just(account(new BigDecimal("100.00"))));
@@ -59,7 +59,7 @@ class WalletFundsServiceTest {
 		service.process(command("request-1", "LOAD", new BigDecimal("50.00")))
 				.test()
 				.assertValue(outcome -> outcome.approved()
-						&& outcome.balance().equals(new BigDecimal("150.00")))
+						&& outcome.balance().equals(new BigDecimal("50.00")))
 				.assertComplete()
 				.assertNoErrors();
 
@@ -68,10 +68,10 @@ class WalletFundsServiceTest {
 	}
 
 	/**
-	 * Debits the linked account for a wallet withdrawal.
+	 * Credits the linked account when the wallet is withdrawn.
 	 */
 	@Test
-	void processWithdrawDebitsAccount() {
+	void processWithdrawCreditsAccount() {
 		when(processedOperationPort.findById("request-1")).thenReturn(Maybe.empty());
 		when(persistencePort.findById("account-1"))
 				.thenReturn(Maybe.just(account(new BigDecimal("100.00"))));
@@ -81,21 +81,21 @@ class WalletFundsServiceTest {
 		service.process(command("request-1", "WITHDRAW", new BigDecimal("40.00")))
 				.test()
 				.assertValue(outcome -> outcome.approved()
-						&& outcome.balance().equals(new BigDecimal("60.00")))
+						&& outcome.balance().equals(new BigDecimal("140.00")))
 				.assertComplete()
 				.assertNoErrors();
 	}
 
 	/**
-	 * Rejects a withdrawal that exceeds the linked account balance.
+	 * Rejects a wallet load that exceeds the linked account balance.
 	 */
 	@Test
-	void processWithdrawRejectsInsufficientFunds() {
+	void processLoadRejectsInsufficientFunds() {
 		when(processedOperationPort.findById("request-1")).thenReturn(Maybe.empty());
 		when(persistencePort.findById("account-1"))
 				.thenReturn(Maybe.just(account(new BigDecimal("10.00"))));
 
-		service.process(command("request-1", "WITHDRAW", new BigDecimal("40.00")))
+		service.process(command("request-1", "LOAD", new BigDecimal("40.00")))
 				.test()
 				.assertValue(outcome -> !outcome.approved()
 						&& "INSUFFICIENT_FUNDS".equals(outcome.reason()))

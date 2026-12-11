@@ -46,6 +46,7 @@ public class WalletFundsConsumer {
 					.blockingGet();
 		} catch (Exception exception) {
 			log.error("Could not process wallet funds event: {}", payload, exception);
+			throw new IllegalStateException("Could not process wallet funds event", exception);
 		}
 	}
 }
