@@ -6,9 +6,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bank.account.application.exception.AccountRuleViolationException;
+import com.bank.account.application.port.out.AccountEventPublisherPort;
 import com.bank.account.application.port.out.AccountPersistencePort;
 import com.bank.account.application.port.out.CreditLookupPort;
 import com.bank.account.application.port.out.CustomerLookupPort;
+import com.bank.account.application.port.out.OverdueDebtProjectionPort;
 import com.bank.account.domain.Account;
 import com.bank.account.domain.AccountOpening;
 import com.bank.account.domain.AccountType;
@@ -35,6 +37,10 @@ class AccountServiceTest {
 
 	private CreditLookupPort creditLookupPort;
 
+	private OverdueDebtProjectionPort overdueDebtProjectionPort;
+
+	private AccountEventPublisherPort eventPublisherPort;
+
 	private AccountService service;
 
 	/**
@@ -45,7 +51,11 @@ class AccountServiceTest {
 		persistencePort = org.mockito.Mockito.mock(AccountPersistencePort.class);
 		customerLookupPort = org.mockito.Mockito.mock(CustomerLookupPort.class);
 		creditLookupPort = org.mockito.Mockito.mock(CreditLookupPort.class);
-		service = new AccountService(persistencePort, customerLookupPort, creditLookupPort);
+		overdueDebtProjectionPort = org.mockito.Mockito.mock(OverdueDebtProjectionPort.class);
+		eventPublisherPort = org.mockito.Mockito.mock(AccountEventPublisherPort.class);
+		when(overdueDebtProjectionPort.isOverdue(any())).thenReturn(Single.just(false));
+		service = new AccountService(persistencePort, customerLookupPort, creditLookupPort,
+				overdueDebtProjectionPort, eventPublisherPort);
 	}
 
 	/**
@@ -87,11 +97,26 @@ class AccountServiceTest {
 	}
 
 	/**
+	 * Blocks account creation when the customer has overdue credit debt.
+	 */
+	@Test
+	void createRejectsCustomerWithOverdueDebt() {
+		when(customerLookupPort.findById("customer-1"))
+				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.PERSONAL)));
+		when(overdueDebtProjectionPort.isOverdue("customer-1")).thenReturn(Single.just(true));
+
+		service.create(opening(AccountType.SAVINGS, List.of()))
+				.test()
+				.assertError(AccountRuleViolationException.class);
+
+		verify(persistencePort, never()).save(any(Account.class));
+	}
+
+	/**
 	 * Allows business checking accounts when at least one holder is supplied.
 	 */
 	@Test
-	void createAllowsBusinessCheckingWithHolder() {
-		when(customerLookupPort.findById("customer-1"))
+	void createAllowsBusinessCheckingWithHolder() {		when(customerLookupPort.findById("customer-1"))
 				.thenReturn(Single.just(new CustomerProfile("customer-1", CustomerType.BUSINESS)));
 		when(persistencePort.save(any(Account.class)))
 				.thenAnswer(invocation -> Single.just(invocation.getArgument(0)));
