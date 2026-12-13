@@ -1,4 +1,4 @@
-﻿# Bank Account Service
+# Bank Account Service
 
 Reactive Spring Boot microservice for managing savings, checking, and fixed-term accounts. It uses RxJava 3, MongoDB, an OpenAPI-generated REST contract, and a hexagonal structure with domain, application ports, and REST/Mongo/customer-service adapters.
 
@@ -14,7 +14,7 @@ Reactive Spring Boot microservice for managing savings, checking, and fixed-term
 
 The application name and Config Server import are the only bootstrap settings kept in this repository. The listening port, MongoDB URI/index setting, and Customer Service URL are provided by `bank-config-repo/account-service.yml`.
 
-For local development, the shared configuration defaults to port `8082`, MongoDB at `mongodb://localhost:27017/db_accounts`, and Customer Service at `http://localhost:8081/api/v1/customers`. Override values with environment variables such as `CONFIG_SERVER_URL`, `ACCOUNT_SERVER_PORT`, `MONGODB_ACCOUNT_URI`, and `CUSTOMER_SERVICE_URL`; do not commit credentials or environment-specific secrets.
+For local development, the shared configuration defaults to port `8082`, MongoDB at `mongodb://127.0.0.1:27018/db_accounts`, and Customer Service at `http://localhost:8081/api/v1/customers`. Override values with environment variables such as `CONFIG_SERVER_URL`, `ACCOUNT_SERVER_PORT`, `MONGODB_ACCOUNT_URI`, and `CUSTOMER_SERVICE_URL`; do not commit credentials or environment-specific secrets.
 
 MongoDB runs without authentication in the local development setup only. Do not expose that configuration to a network or use it in production.
 
